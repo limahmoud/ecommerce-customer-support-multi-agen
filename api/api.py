@@ -453,13 +453,13 @@ def chat(
 @app.get("/approvals")
 def list_pending_approvals(
     current_user: User = Depends(
-        require_roles("support_agent", "returns_agent", "admin")
+        require_roles("support_agent", "finance_agent", "admin")
     ),
 ):
     allowed_roles = {
         "cancel_order": {"support_agent", "admin"},
-        "create_return": {"support_agent", "admin"},
-        "refund": {"returns_agent", "admin"},
+        "create_return": {"finance_agent", "admin"},
+        "refund": {"finance_agent", "admin"},
     }
 
     db = SessionLocal()
@@ -520,7 +520,7 @@ def submit_approval(
 ):
     if current_user.role not in {
         "support_agent",
-        "returns_agent",
+        "finance_agent",
         "admin",
     }:
         raise HTTPException(
@@ -542,8 +542,8 @@ def submit_approval(
 
     allowed_roles = {
         "cancel_order": {"support_agent", "admin"},
-        "create_return": {"support_agent", "admin"},
-        "refund": {"returns_agent", "admin"},
+        "create_return": {"finance_agent", "admin"},
+        "refund": {"finance_agent", "admin"},
     }
 
     if action not in allowed_roles:
@@ -730,7 +730,7 @@ def list_customer_returns(
 @app.get("/staff/returns")
 def list_all_returns(
     current_user: User = Depends(
-        require_roles("returns_agent", "admin")
+        require_roles("finance_agent", "admin")
     ),
 ):
     try:
@@ -753,7 +753,7 @@ def review_return_status(
     return_id: int,
     request: ReturnStatusRequest,
     current_user: User = Depends(
-        require_roles("returns_agent", "admin")
+        require_roles("finance_agent", "admin")
     ),
 ):
     try:

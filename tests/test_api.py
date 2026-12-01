@@ -347,8 +347,8 @@ def test_unauthorized_roles_cannot_access_approval(
     "role,action",
     [
         ("support_agent", "refund"),
-        ("returns_agent", "cancel_order"),
-        ("returns_agent", "create_return"),
+        ("support_agent", "create_return"),
+        ("finance_agent", "cancel_order"),
     ],
 )
 def test_role_cannot_approve_unauthorized_action(
@@ -399,8 +399,8 @@ def test_role_cannot_approve_unauthorized_action(
         ("admin", "create_return"),
         ("admin", "refund"),
         ("support_agent", "cancel_order"),
-        ("support_agent", "create_return"),
-        ("returns_agent", "refund"),
+        ("finance_agent", "create_return"),
+        ("finance_agent", "refund"),
     ],
 )
 def test_authorized_roles_can_submit_approval(
@@ -645,8 +645,8 @@ def test_approval_fails_for_unknown_action(
 @pytest.mark.parametrize(
     "role,expected_actions",
     [
-        ("support_agent", {"cancel_order", "create_return"}),
-        ("returns_agent", {"refund"}),
+        ("support_agent", {"cancel_order"}),
+        ("finance_agent", {"refund", "create_return"}),
         ("admin", {"cancel_order", "create_return", "refund"}),
     ],
 )
@@ -732,14 +732,14 @@ def test_customer_cannot_list_pending_approvals(client):
     assert response.status_code == 403
 
 
-def test_returns_agent_can_approve_return(client, monkeypatch):
+def test_finance_agent_can_approve_return(client, monkeypatch):
 
-    authenticate_as("returns_agent")
+    authenticate_as("finance_agent")
 
     def fake_update_return_status(**kwargs):
         assert kwargs["return_id"] == 2
         assert kwargs["new_status"] == "approved"
-        assert kwargs["actor_role"] == "returns_agent"
+        assert kwargs["actor_role"] == "finance_agent"
 
         return {
             "success": True,
@@ -805,7 +805,6 @@ def test_customer_cannot_update_return_status(client):
 
 
 def test_support_agent_cannot_update_return_status(client):
-
     authenticate_as("support_agent")
 
     response = client.patch(
@@ -818,7 +817,7 @@ def test_support_agent_cannot_update_return_status(client):
 
 def test_return_status_invalid_transition(client, monkeypatch):
 
-    authenticate_as("returns_agent")
+    authenticate_as("finance_agent")
 
     def fake_update_return_status(**kwargs):
         raise ValueError(
@@ -943,7 +942,7 @@ def test_customer_can_list_returns(client, monkeypatch):
     assert response.json()["returns"] == expected_returns
 
 
-def test_staff_cannot_access_customer_orders_or_returns(client):
+def test_support_agent_cannot_access_customer_orders_or_returns(client):
 
     authenticate_as("support_agent")
 
@@ -952,3 +951,12 @@ def test_staff_cannot_access_customer_orders_or_returns(client):
 
     assert orders_response.status_code == 403
     assert returns_response.status_code == 403
+
+
+def test_finance_agent_can_access_all_returns(client):
+
+    authenticate_as("finance_agent")
+
+    returns_response = client.get("/staff/returns")
+
+    assert returns_response.status_code == 200   
