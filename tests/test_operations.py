@@ -232,7 +232,7 @@ def test_update_return_status_approved(test_db):
     result = operations.update_return_status(
         return_id=return_id,
         new_status="approved",
-        actor_role="returns_agent",
+        actor_role="finance_agent",
     )
 
     assert result["success"] is True
@@ -256,7 +256,7 @@ def test_update_return_status_rejected(test_db):
     result = operations.update_return_status(
         return_id=return_id,
         new_status="rejected",
-        actor_role="returns_agent",
+        actor_role="finance_agent",
     )
 
     assert result["success"] is True
@@ -280,7 +280,7 @@ def test_update_return_status_invalid_transition(test_db):
         operations.update_return_status(
             return_id=return_id,
             new_status="received",
-            actor_role="returns_agent",
+            actor_role="finance_agent",
         )
 
 
@@ -318,7 +318,7 @@ def test_refund_before_return_approval(test_db):
             order_id=test_db["order_id"],
             reason="Damaged product",
             status="pending",
-            refund_status="not_requested",
+            refund_status="pending",
         )
 
         db.add(returned)
@@ -329,8 +329,8 @@ def test_refund_before_return_approval(test_db):
 
         operations.update_refund_status(
             return_id=return_id,
-            new_refund_status="pending",
-            actor_role="returns_agent",
+            new_refund_status="processing",
+            actor_role="finance_agent",
         )
 
 
@@ -343,7 +343,7 @@ def test_update_refund_status_success(test_db):
             order_id=test_db["order_id"],
             reason="Damaged product",
             status="approved",
-            refund_status="not_requested",
+            refund_status="pending",
         )
 
         db.add(returned)
@@ -352,14 +352,13 @@ def test_update_refund_status_success(test_db):
 
     result = operations.update_refund_status(
         return_id=return_id,
-        new_refund_status="pending",
-        actor_role="returns_agent",
+        new_refund_status="processing",
+        actor_role="finance_agent",
     )
 
     assert result["success"] is True
-    assert result["old_status"] == "not_requested"
-    assert result["new_status"] == "pending"
-
+    assert result["old_status"] == "pending"
+    assert result["new_status"] == "processing"
 
 
 def test_request_refund_success(test_db):
@@ -723,8 +722,8 @@ def run_approval_test(
     assert interrupts, "Expected an approval interrupt"
 
     test_role = (
-        "returns_agent"
-        if action_args["action"] == "refund"
+        "finance_agent"
+        if action_args["action"] in {"refund", "create_return"}
         else "support_agent"
     )
 
@@ -773,7 +772,7 @@ def test_support_agent_cannot_update_another_customer_order(test_db):
         )
 
 
-def test_support_agent_cannot_create_return_for_another_customer(test_db):
+def test_finance_agent_cannot_create_return_for_another_customer(test_db):
 
     with operations.SessionLocal() as db:
         other_customer = Customer(
@@ -796,12 +795,12 @@ def test_support_agent_cannot_create_return_for_another_customer(test_db):
         operations.create_return(
             order_id=other_order_id,
             reason="Damaged product",
-            actor_role="support_agent",
+            actor_role="finance_agent",
             customer_id=test_db["customer_id"],
         )
 
 
-def test_returns_agent_cannot_refund_another_customer_return(test_db):
+def test_finance_agent_cannot_refund_another_customer_return(test_db):
 
     with operations.SessionLocal() as db:
         other_customer = Customer(
@@ -833,10 +832,9 @@ def test_returns_agent_cannot_refund_another_customer_return(test_db):
         operations.update_refund_status(
             return_id=other_return_id,
             new_refund_status="pending",
-            actor_role="returns_agent",
+            actor_role="finance_agent",
             customer_id=test_db["customer_id"],
         )
-
 
 
 # ==========================================
@@ -845,7 +843,7 @@ def test_returns_agent_cannot_refund_another_customer_return(test_db):
 
 @pytest.mark.parametrize(
     "role",
-    ["returns_agent", "shipping_agent", "customer", "order_agent"],
+    ["finance_agent", "shipping_agent", "customer", "order_agent"],
 )
 def test_unauthorized_roles_cannot_update_order(test_db, role):
 
@@ -859,7 +857,7 @@ def test_unauthorized_roles_cannot_update_order(test_db, role):
 
 @pytest.mark.parametrize(
     "role",
-    ["support_agent", "returns_agent", "customer", "order_agent"],
+    ["support_agent", "finance_agent", "customer", "order_agent"],
 )
 def test_unauthorized_roles_cannot_update_shipment(test_db, role):
 
@@ -873,16 +871,34 @@ def test_unauthorized_roles_cannot_update_shipment(test_db, role):
 
 @pytest.mark.parametrize(
     "role",
-    ["shipping_agent", "customer"],
+    [
+        "support_agent",
+        "returns_agent",
+        "shipping_agent",
+        "customer",
+        "order_agent",
+    ],
 )
 def test_unauthorized_roles_cannot_update_refund(test_db, role):
 
+    with operations.SessionLocal() as db:
+        returned = Return(
+            order_id=test_db["order_id"],
+            reason="Damaged product",
+            status="approved",
+            refund_status="pending",
+        )
+        db.add(returned)
+        db.commit()
+        return_id = returned.id
+
     with pytest.raises(PermissionError):
         operations.update_refund_status(
-            return_id=999,
-            new_refund_status="pending",
+            return_id=return_id,
+            new_refund_status="processing",
             actor_role=role,
         )
+
 
 
 # =====================================================

@@ -234,8 +234,8 @@ def test_create_return_requires_approval_and_passes_admin_identity(monkeypatch):
                     "approved": True,
                     "reason": "Return approved",
                     "actor_user_id": 999,
-                    "actor_role": "support_agent",
-                    "actor_email": "support.agent@test.com",
+                    "actor_role": "finance_agent",
+                    "actor_email": "finance.agent@test.com",
                 }
             ),
             config=config,
@@ -250,10 +250,10 @@ def test_create_return_requires_approval_and_passes_admin_identity(monkeypatch):
         assert executed_operations[0] == {
             "order_id": 1,
             "reason": "I want to return order 1",
-            "actor_role": "support_agent",
+            "actor_role": "finance_agent",
             "customer_id": 1,
             "actor_user_id": 999,
-            "actor_email": "support.agent@test.com",
+            "actor_email": "finance.agent@test.com",
         }
 
         final_response = str(

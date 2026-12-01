@@ -117,11 +117,11 @@ def test_admin_can_update_user_role(admin_context):
 
     response = client.patch(
         f"/auth/users/{user.id}",
-        json={"role": "returns_agent"},
+        json={"role": "finance_agent"},
     )
 
     assert response.status_code == 200
-    assert response.json()["role"] == "returns_agent"
+    assert response.json()["role"] == "finance_agent"
 
     audit = db.query(AuditLog).filter(
         AuditLog.actor_user_id == admin.id,
@@ -131,7 +131,7 @@ def test_admin_can_update_user_role(admin_context):
 
     assert audit is not None
     assert audit.old_value["role"] == "support_agent"
-    assert audit.new_value["role"] == "returns_agent"
+    assert audit.new_value["role"] == "finance_agent"
 
 
 @pytest.mark.parametrize(
@@ -139,7 +139,7 @@ def test_admin_can_update_user_role(admin_context):
     [
         "customer",
         "support_agent",
-        "returns_agent",
+        "finance_agent",
         "shipping_agent",
     ],
 )

@@ -394,7 +394,7 @@ is_customer = user_role == "customer"
 
 is_staff = user_role in {
     "support_agent",
-    "returns_agent",
+    "finance_agent",
     "admin",
 }
 
@@ -456,8 +456,8 @@ with st.sidebar:
     elif user_role == "support_agent":
         navigation_pages = ["Approvals"]
 
-    elif user_role in {"returns_agent", "admin"}:
-         navigation_pages = ["Approvals", "Returns Review"]
+    elif user_role == "finance_agent":
+        navigation_pages = ["Approvals", "Returns Review"]
 
     else:
         st.error("Your account role is not supported.")

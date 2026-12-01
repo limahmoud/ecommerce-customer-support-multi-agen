@@ -77,20 +77,18 @@ SHIPPING_UPDATE_ROLES = {
 
 RETURN_CREATE_ROLES = {
     "admin",
-    "support_agent",
-    "returns_agent",
+    "finance_agent",
     "customer",
 }
 
 REFUND_UPDATE_ROLES = {
     "admin",
-    "support_agent",
-    "returns_agent",
+    "finance_agent",
 }
 
 RETURN_UPDATE_ROLES = {
     "admin",
-    "returns_agent",
+    "finance_agent",
 }
 
 

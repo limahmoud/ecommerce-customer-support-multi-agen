@@ -207,7 +207,7 @@ def get_me(
 ADMIN_MANAGED_ROLES = {
     "admin",
     "support_agent",
-    "returns_agent",
+    "finance_agent",
     "shipping_agent",
 }
 

@@ -134,7 +134,7 @@ def ask_returns_agent(question: str,state: Annotated[SupportState, InjectedState
     return str(result["messages"][-1].content)
 
 
-@tool
+
 def request_sensitive_action(
     state: Annotated[SupportState, InjectedState],
     action: Literal["refund", "cancel_order", "create_return"],
@@ -192,15 +192,15 @@ def request_sensitive_action(
             f"Reason: {decision.get('reason', 'Not provided')}"
         )
 
-        # Reviewer identity comes from the authenticated API.
+    # Reviewer identity comes from the authenticated API.
     actor_role = decision.get("actor_role")
     actor_user_id = decision.get("actor_user_id")
     actor_email = decision.get("actor_email")
 
     allowed_roles = {
         "cancel_order": {"support_agent", "admin"},
-        "create_return": {"support_agent", "admin"},
-        "refund": {"returns_agent", "admin"},
+        "create_return": {"finance_agent", "admin"},
+        "refund": {"finance_agent", "admin"},
     }
 
     if (
@@ -262,6 +262,7 @@ def request_sensitive_action(
         return (
             f"Action could not be executed: {error}"
         )
+
 
 
 
