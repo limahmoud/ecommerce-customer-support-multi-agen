@@ -960,3 +960,279 @@ def test_finance_agent_can_access_all_returns(client):
     returns_response = client.get("/staff/returns")
 
     assert returns_response.status_code == 200   
+
+
+
+# ==========================================
+# STAFF MANAGEMENT API TESTS
+# ==========================================
+
+
+# ---------- STAFF LIST ENDPOINTS ----------
+
+@pytest.mark.parametrize(
+    "role,endpoint,function_name,response_key",
+    [
+        (
+            "support_agent",
+            "/staff/orders",
+            "get_all_orders",
+            "orders",
+        ),
+        (
+            "shipping_agent",
+            "/staff/shipments",
+            "get_all_shipments",
+            "shipments",
+        ),
+        (
+            "finance_agent",
+            "/staff/refunds",
+            "get_all_refunds",
+            "refunds",
+        ),
+    ],
+)
+def test_staff_can_list_authorized_resources(
+    client,
+    monkeypatch,
+    role,
+    endpoint,
+    function_name,
+    response_key,
+):
+    authenticate_as(role)
+
+    expected_data = [{"id": 1}, {"id": 2}]
+
+    monkeypatch.setattr(
+        api_module,
+        function_name,
+        lambda: expected_data,
+    )
+
+    response = client.get(endpoint)
+
+    assert response.status_code == 200
+    assert response.json()["total"] == 2
+    assert response.json()[response_key] == expected_data
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "/staff/orders",
+        "/staff/shipments",
+        "/staff/refunds",
+    ],
+)
+def test_customer_cannot_access_staff_resources(client, endpoint):
+    authenticate_as("customer")
+
+    response = client.get(endpoint)
+
+    assert response.status_code == 403
+
+
+# ---------- STAFF UPDATE ENDPOINTS ----------
+
+@pytest.mark.parametrize(
+    "role,endpoint,payload,function_name,expected_args",
+    [
+        (
+            "support_agent",
+            "/staff/orders/10/status",
+            {"new_status": "confirmed"},
+            "update_order_status",
+            {
+                "order_id": 10,
+                "new_status": "confirmed",
+            },
+        ),
+        (
+            "shipping_agent",
+            "/staff/shipments/20/status",
+            {"new_status": "shipped"},
+            "update_shipment_status",
+            {
+                "shipment_id": 20,
+                "new_status": "shipped",
+            },
+        ),
+        (
+            "finance_agent",
+            "/staff/refunds/30/status",
+            {"new_refund_status": "processing"},
+            "update_refund_status",
+            {
+                "return_id": 30,
+                "new_refund_status": "processing",
+            },
+        ),
+    ],
+)
+def test_staff_can_update_authorized_resources(
+    client,
+    monkeypatch,
+    role,
+    endpoint,
+    payload,
+    function_name,
+    expected_args,
+):
+    user = authenticate_as(role)
+    captured = {}
+
+    def fake_update(**kwargs):
+        captured.update(kwargs)
+
+        return {
+            "success": True,
+            **expected_args,
+        }
+
+    monkeypatch.setattr(
+        api_module,
+        function_name,
+        fake_update,
+    )
+
+    response = client.patch(endpoint, json=payload)
+
+    assert response.status_code == 200
+
+    for key, value in expected_args.items():
+        assert captured[key] == value
+
+    assert captured["actor_role"] == role
+    assert captured["actor_user_id"] == user.id
+    assert captured["actor_email"] == user.email
+
+
+@pytest.mark.parametrize(
+    "endpoint,payload",
+    [
+        (
+            "/staff/orders/10/status",
+            {"new_status": "confirmed"},
+        ),
+        (
+            "/staff/shipments/20/status",
+            {"new_status": "shipped"},
+        ),
+        (
+            "/staff/refunds/30/status",
+            {"new_refund_status": "processing"},
+        ),
+    ],
+)
+def test_customer_cannot_update_staff_resources(
+    client,
+    endpoint,
+    payload,
+):
+    authenticate_as("customer")
+
+    response = client.patch(endpoint, json=payload)
+
+    assert response.status_code == 403
+
+
+# ---------- ADMIN ACCESS ----------
+
+@pytest.mark.parametrize(
+    "endpoint,payload,function_name",
+    [
+        (
+            "/staff/orders/10/status",
+            {"new_status": "confirmed"},
+            "update_order_status",
+        ),
+        (
+            "/staff/shipments/20/status",
+            {"new_status": "shipped"},
+            "update_shipment_status",
+        ),
+        (
+            "/staff/refunds/30/status",
+            {"new_refund_status": "processing"},
+            "update_refund_status",
+        ),
+    ],
+)
+def test_admin_can_update_all_staff_resources(
+    client,
+    monkeypatch,
+    endpoint,
+    payload,
+    function_name,
+):
+    admin = authenticate_as("admin")
+    captured = {}
+
+    def fake_update(**kwargs):
+        captured.update(kwargs)
+        return {"success": True}
+
+    monkeypatch.setattr(
+        api_module,
+        function_name,
+        fake_update,
+    )
+
+    response = client.patch(endpoint, json=payload)
+
+    assert response.status_code == 200
+    assert captured["actor_role"] == "admin"
+    assert captured["actor_user_id"] == admin.id
+    assert captured["actor_email"] == admin.email
+
+
+# ---------- INVALID STATUS TRANSITIONS ----------
+
+@pytest.mark.parametrize(
+    "role,endpoint,payload,function_name",
+    [
+        (
+            "support_agent",
+            "/staff/orders/10/status",
+            {"new_status": "invalid"},
+            "update_order_status",
+        ),
+        (
+            "shipping_agent",
+            "/staff/shipments/20/status",
+            {"new_status": "invalid"},
+            "update_shipment_status",
+        ),
+        (
+            "finance_agent",
+            "/staff/refunds/30/status",
+            {"new_refund_status": "invalid"},
+            "update_refund_status",
+        ),
+    ],
+)
+def test_staff_status_update_rejects_invalid_transitions(
+    client,
+    monkeypatch,
+    role,
+    endpoint,
+    payload,
+    function_name,
+):
+    authenticate_as(role)
+
+    def fake_update(**kwargs):
+        raise ValueError("Invalid status transition.")
+
+    monkeypatch.setattr(
+        api_module,
+        function_name,
+        fake_update,
+    )
+
+    response = client.patch(endpoint, json=payload)
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid status transition."

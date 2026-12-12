@@ -18,7 +18,6 @@ from database.models import (
 )
 from database import operations
 
-
 import uuid
 from graph.state import SupportState
 from langchain_core.messages import AIMessage
@@ -29,6 +28,7 @@ from langgraph.types import Command
 
 from api.api import DB_URI
 from agents.supervisor_agent import request_sensitive_action
+
 
 @pytest.fixture
 def test_db(monkeypatch):
@@ -513,9 +513,9 @@ def test_cancel_order_after_rejection(test_db):
 
 
 @pytest.mark.integration
-def test_create_return_after_approval(test_db):
+def test_create_return_directly_without_approval(test_db):
 
-    # Return is allowed only for delivered orders.
+    # Return creation is allowed only for delivered orders.
     with operations.SessionLocal() as db:
         order = db.get(Order, test_db["order_id"])
         order.status = "delivered"
@@ -524,18 +524,43 @@ def test_create_return_after_approval(test_db):
     with PostgresSaver.from_conn_string(DB_URI) as checkpointer:
         checkpointer.setup()
 
-        response = run_approval_test(
-            checkpointer,
-            {
+        graph = build_approval_test_graph(checkpointer)
+
+        config = {
+            "configurable": {
+                "thread_id": f"test-create-return-{uuid.uuid4()}"
+            }
+        }
+
+        tool_call = {
+            "name": "request_sensitive_action",
+            "args": {
                 "action": "create_return",
                 "order_id": test_db["order_id"],
                 "return_id": None,
                 "details": "Create a product return",
                 "reason": "Damaged product",
             },
-            approved=True,
-            customer_id=test_db["customer_id"],
+            "id": str(uuid.uuid4()),
+            "type": "tool_call",
+        }
+
+        result = graph.invoke(
+            {
+                "messages": [
+                    AIMessage(
+                        content="",
+                        tool_calls=[tool_call],
+                    )
+                ],
+                "customer_id": test_db["customer_id"],
+                "actor_role": "customer",
+            },
+            config=config,
         )
+
+    # Return creation must not pause for human approval.
+    assert not result.get("__interrupt__", [])
 
     with operations.SessionLocal() as db:
         returns = db.scalars(
@@ -548,43 +573,9 @@ def test_create_return_after_approval(test_db):
         assert returns[0].status == "pending"
         assert returns[0].refund_status == "not_requested"
 
+    response = str(result["messages"][-1].content)
     assert "successfully" in response.lower()
-
-
-@pytest.mark.integration
-def test_create_return_after_rejection(test_db):
-
-    with operations.SessionLocal() as db:
-        order = db.get(Order, test_db["order_id"])
-        order.status = "delivered"
-        db.commit()
-
-    with PostgresSaver.from_conn_string(DB_URI) as checkpointer:
-        checkpointer.setup()
-
-        response = run_approval_test(
-            checkpointer,
-            {
-                "action": "create_return",
-                "order_id": test_db["order_id"],
-                "return_id": None,
-                "details": "Create a product return",
-                "reason": "Damaged product",
-            },
-            approved=False,
-            customer_id=test_db["customer_id"],
-        )
-
-    with operations.SessionLocal() as db:
-        returns = db.scalars(
-            select(Return).where(
-                Return.order_id == test_db["order_id"]
-            )
-        ).all()
-
-        assert len(returns) == 0
-
-    assert "rejected" in response.lower()
+    assert "pending" in response.lower()
 
 
 @pytest.mark.integration
@@ -673,7 +664,10 @@ def build_approval_test_graph(checkpointer):
 
     builder.add_node(
         "tools",
-        ToolNode([request_sensitive_action]),
+        ToolNode(
+            [request_sensitive_action],
+            handle_tool_errors=False,
+        ),
     )
 
     builder.add_edge(START, "tools")
@@ -900,7 +894,6 @@ def test_unauthorized_roles_cannot_update_refund(test_db, role):
         )
 
 
-
 # =====================================================
 # ADMIN AUDIT LOG TESTS
 # =====================================================
@@ -1032,6 +1025,130 @@ def test_admin_return_status_update_creates_audit_log(test_db):
         assert log.old_value == {"status": "pending"}
         assert log.new_value == {"status": "approved"}
 
+
+def test_support_agent_order_status_update_creates_audit_log(test_db):
+    with operations.SessionLocal() as db:
+        user = User(
+            email="support@test.com",
+            hashed_password="test-hash",
+            role="support_agent",
+            is_active=True,
+        )
+        db.add(user)
+        db.commit()
+        user_id = user.id
+
+    result = operations.update_order_status(
+        order_id=test_db["order_id"],
+        new_status="confirmed",
+        actor_role="support_agent",
+        actor_user_id=user_id,
+        actor_email="support@test.com",
+    )
+
+    assert result["success"] is True
+
+    with operations.SessionLocal() as db:
+        log = db.scalar(
+            select(AuditLog).where(
+                AuditLog.action == "update_order_status",
+                AuditLog.entity_id == str(test_db["order_id"]),
+            )
+        )
+
+        assert log is not None
+        assert log.actor_user_id == user_id
+        assert log.actor_email == "support@test.com"
+        assert log.actor_role == "support_agent"
+        assert log.old_value == {"status": "pending"}
+        assert log.new_value == {"status": "confirmed"}
+
+
+def test_shipping_agent_shipment_status_update_creates_audit_log(test_db):
+    with operations.SessionLocal() as db:
+        user = User(
+            email="shipping@test.com",
+            hashed_password="test-hash",
+            role="shipping_agent",
+            is_active=True,
+        )
+        db.add(user)
+        db.commit()
+        user_id = user.id
+
+    result = operations.update_shipment_status(
+        shipment_id=test_db["shipment_id"],
+        new_status="shipped",
+        actor_role="shipping_agent",
+        actor_user_id=user_id,
+        actor_email="shipping@test.com",
+    )
+
+    assert result["success"] is True
+
+    with operations.SessionLocal() as db:
+        log = db.scalar(
+            select(AuditLog).where(
+                AuditLog.action == "update_shipment_status",
+                AuditLog.entity_id == str(test_db["shipment_id"]),
+            )
+        )
+
+        assert log is not None
+        assert log.actor_user_id == user_id
+        assert log.actor_email == "shipping@test.com"
+        assert log.actor_role == "shipping_agent"
+        assert log.old_value == {"status": "pending"}
+        assert log.new_value == {"status": "shipped"}
+
+
+
+def test_finance_agent_refund_status_update_creates_audit_log(test_db):
+    with operations.SessionLocal() as db:
+        user = User(
+            email="finance@test.com",
+            hashed_password="test-hash",
+            role="finance_agent",
+            is_active=True,
+        )
+
+        returned = Return(
+            order_id=test_db["order_id"],
+            reason="Damaged product",
+            status="approved",
+            refund_status="pending",
+        )
+
+        db.add_all([user, returned])
+        db.commit()
+
+        user_id = user.id
+        return_id = returned.id
+
+    result = operations.update_refund_status(
+        return_id=return_id,
+        new_refund_status="processing",
+        actor_role="finance_agent",
+        actor_user_id=user_id,
+        actor_email="finance@test.com",
+    )
+
+    assert result["success"] is True
+
+    with operations.SessionLocal() as db:
+        log = db.scalar(
+            select(AuditLog).where(
+                AuditLog.action == "update_refund_status",
+                AuditLog.entity_id == str(return_id),
+            )
+        )
+
+        assert log is not None
+        assert log.actor_user_id == user_id
+        assert log.actor_email == "finance@test.com"
+        assert log.actor_role == "finance_agent"
+        assert log.old_value == {"refund_status": "pending"}
+        assert log.new_value == {"refund_status": "processing"}
 
 def test_admin_create_return_creates_audit_log(test_db):
     # A return can only be created for a delivered order.

@@ -170,8 +170,9 @@ def test_human_rejection(monkeypatch):
         assert "rejected" in final_response.lower()
 
 
+
 @pytest.mark.integration
-def test_create_return_requires_approval_and_passes_admin_identity(monkeypatch):
+def test_create_return_is_created_directly_without_approval(monkeypatch):
 
     conversation_id = f"pytest-create-return-{uuid.uuid4()}"
 
@@ -200,64 +201,33 @@ def test_create_return_requires_approval_and_passes_admin_identity(monkeypatch):
     )
 
     with PostgresSaver.from_conn_string(DB_URI) as checkpointer:
-
         checkpointer.setup()
         supervisor = build_supervisor(checkpointer)
 
-        # 1. Request a return.
         result = supervisor.invoke(
             {
                 "messages": [
                     HumanMessage(content="I want to return order 1")
                 ],
                 "customer_id": 1,
+                "actor_user_id": 10,
+                "actor_role": "customer",
+                "actor_email": "customer@test.com",
             },
             config=config,
         )
 
-        interrupts = result.get("__interrupt__", [])
+    assert not result.get("__interrupt__", [])
+    assert len(executed_operations) == 1
 
-        assert interrupts, "Expected an approval interrupt"
+    assert executed_operations[0] == {
+        "order_id": 1,
+        "reason": "I want to return order 1",
+        "actor_role": "customer",
+        "customer_id": 1,
+        "actor_user_id": 10,
+        "actor_email": "customer@test.com",
+    }
 
-        approval_data = interrupts[0].value
-
-        assert approval_data["action"] == "create_return"
-        assert approval_data["order_id"] == 1
-
-        # No operation should execute before approval.
-        assert executed_operations == []
-
-        # 2. Approve the return as an authenticated staff member.
-        resumed_result = supervisor.invoke(
-            Command(
-                resume={
-                    "approved": True,
-                    "reason": "Return approved",
-                    "actor_user_id": 999,
-                    "actor_role": "finance_agent",
-                    "actor_email": "finance.agent@test.com",
-                }
-            ),
-            config=config,
-        )
-
-        # 3. Verify graph resumed.
-        assert not resumed_result.get("__interrupt__", [])
-
-        # 4. Verify create_return was called exactly once after approval.
-        assert len(executed_operations) == 1
-
-        assert executed_operations[0] == {
-            "order_id": 1,
-            "reason": "I want to return order 1",
-            "actor_role": "finance_agent",
-            "customer_id": 1,
-            "actor_user_id": 999,
-            "actor_email": "finance.agent@test.com",
-        }
-
-        final_response = str(
-            resumed_result["messages"][-1].content
-        )
-
-        assert "successfully" in final_response.lower()
+    final_response = str(result["messages"][-1].content)
+    assert "successfully" in final_response.lower()

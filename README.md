@@ -328,6 +328,87 @@ The selected provider is configured through environment variables without changi
 - Additional e-commerce integrations.
 - Expanded reporting and analytics.
 
+
+## Running the Application & Testing
+
+### 1. Build and Start the Application
+
+Build Docker images and start all application services in the background.
+
+```bash
+docker compose up -d --build
+```
+
+### 2. Check Docker Services
+
+Verify that all containers are running and check their health status.
+
+```bash
+docker compose ps
+```
+
+### 3. Check API Health
+
+Send a request to the API health endpoint to verify that the backend is available.
+
+```bash
+curl http://localhost:8000/health
+```
+
+Expected response:
+
+```json
+{
+  "status": "healthy"
+}
+```
+
+### 4. Access the Application
+
+Open the Streamlit frontend in your browser:
+
+```text
+http://localhost:8501
+```
+
+### 5. Run Automated Tests
+
+Run the complete test suite to verify application functionality.
+
+```bash
+pytest -v
+```
+
+Run individual test modules when debugging specific components:
+
+```bash
+# Test database operations and business logic
+pytest -v tests/test_operations.py
+
+# Test API endpoints and authorization
+pytest -v tests/test_api.py
+
+# Test admin authentication and user management
+pytest -v tests/test_admin_auth.py
+```
+
+### 6. Verify Python Syntax
+
+Check the frontend Python file for syntax errors.
+
+```bash
+python -m py_compile frontend/app.py
+```
+
+### 7. Stop the Application
+
+Stop and remove the running containers while preserving persistent Docker volumes.
+
+```bash
+docker compose down
+```
+
+
 ## Author
 
 **Ali Mahmoud Ali**

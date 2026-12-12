@@ -27,6 +27,12 @@ ME_ENDPOINT = f"{API_BASE_URL}/auth/me"
 ORDERS_ENDPOINT = f"{API_BASE_URL}/orders"
 RETURNS_ENDPOINT = f"{API_BASE_URL}/returns"
 STAFF_RETURNS_ENDPOINT = f"{API_BASE_URL}/staff/returns"
+STAFF_ORDERS_ENDPOINT = f"{API_BASE_URL}/staff/orders"
+STAFF_SHIPMENTS_ENDPOINT = f"{API_BASE_URL}/staff/shipments"
+STAFF_REFUNDS_ENDPOINT = f"{API_BASE_URL}/staff/refunds"
+
+USERS_ENDPOINT = f"{API_BASE_URL}/auth/users"
+AUDIT_LOGS_ENDPOINT = f"{API_BASE_URL}/auth/audit-logs"
 # ==========================================
 # PAGE CONFIGURATION
 # ==========================================
@@ -284,6 +290,178 @@ def fetch_approvals():
 
     return response.json().get("approvals", [])
 
+
+# ==========================================
+# STAFF ORDERS MANAGEMENT
+# ==========================================
+
+def fetch_staff_orders():
+
+    response = requests.get(
+        STAFF_ORDERS_ENDPOINT,
+        headers=get_auth_headers(),
+        timeout=10,
+    )
+
+    response.raise_for_status()
+
+    return response.json().get("orders", [])
+
+
+def update_staff_order_status(order_id, new_status):
+
+    response = requests.patch(
+        f"{STAFF_ORDERS_ENDPOINT}/{order_id}/status",
+        json={"new_status": new_status},
+        headers=get_auth_headers(),
+        timeout=10,
+    )
+
+    response.raise_for_status()
+
+    return response.json()
+
+
+# ==========================================
+# SHIPPING MANAGEMENT
+# ==========================================
+
+def fetch_staff_shipments():
+
+    response = requests.get(
+        STAFF_SHIPMENTS_ENDPOINT,
+        headers=get_auth_headers(),
+        timeout=10,
+    )
+
+    response.raise_for_status()
+
+    return response.json().get("shipments", [])
+
+
+def update_staff_shipment_status(shipment_id, new_status):
+
+    response = requests.patch(
+        f"{STAFF_SHIPMENTS_ENDPOINT}/{shipment_id}/status",
+        json={"new_status": new_status},
+        headers=get_auth_headers(),
+        timeout=10,
+    )
+
+    response.raise_for_status()
+
+    return response.json()
+
+
+# ==========================================
+# REFUND MANAGEMENT
+# ==========================================
+
+def fetch_staff_refunds():
+
+    response = requests.get(
+        STAFF_REFUNDS_ENDPOINT,
+        headers=get_auth_headers(),
+        timeout=10,
+    )
+
+    response.raise_for_status()
+
+    return response.json().get("refunds", [])
+
+
+def update_staff_refund_status(return_id, new_refund_status):
+
+    response = requests.patch(
+        f"{STAFF_REFUNDS_ENDPOINT}/{return_id}/status",
+        json={"new_refund_status": new_refund_status},
+        headers=get_auth_headers(),
+        timeout=10,
+    )
+
+    response.raise_for_status()
+
+    return response.json()
+
+
+# ==========================================
+# USER MANAGEMENT
+# ==========================================
+
+def fetch_users():
+
+    response = requests.get(
+        USERS_ENDPOINT,
+        headers=get_auth_headers(),
+        timeout=10,
+    )
+
+    response.raise_for_status()
+
+    return response.json()
+
+
+def create_staff_user(email, password, role):
+
+    response = requests.post(
+        USERS_ENDPOINT,
+        json={
+            "email": email,
+            "password": password,
+            "role": role,
+        },
+        headers=get_auth_headers(),
+        timeout=10,
+    )
+
+    response.raise_for_status()
+
+    return response.json()
+
+
+def update_user(user_id, role=None, is_active=None):
+
+    payload = {}
+
+    if role is not None:
+        payload["role"] = role
+
+    if is_active is not None:
+        payload["is_active"] = is_active
+
+    response = requests.patch(
+        f"{USERS_ENDPOINT}/{user_id}",
+        json=payload,
+        headers=get_auth_headers(),
+        timeout=10,
+    )
+
+    response.raise_for_status()
+
+    return response.json()
+
+
+# ==========================================
+# AUDIT LOGS
+# ==========================================
+
+def fetch_audit_logs(limit=50, offset=0):
+
+    response = requests.get(
+        AUDIT_LOGS_ENDPOINT,
+        params={
+            "limit": limit,
+            "offset": offset,
+        },
+        headers=get_auth_headers(),
+        timeout=10,
+    )
+
+    response.raise_for_status()
+
+    return response.json()
+
+
 def create_new_conversation():
     response = requests.post(
         CONVERSATIONS_ENDPOINT,
@@ -394,6 +572,7 @@ is_customer = user_role == "customer"
 
 is_staff = user_role in {
     "support_agent",
+    "shipping_agent",
     "finance_agent",
     "admin",
 }
@@ -428,6 +607,7 @@ if not st.session_state.initialization_done:
 
 
 
+
 # ==========================================
 # SIDEBAR
 # ==========================================
@@ -450,16 +630,50 @@ with st.sidebar:
         st.stop()
 
     # Navigation based on user role
+
     if is_customer:
-        navigation_pages = ["Chat", "Orders", "Returns"]
+
+        navigation_pages = [
+            "Chat",
+            "Orders",
+            "Returns",
+        ]
 
     elif user_role == "support_agent":
-        navigation_pages = ["Approvals"]
+
+        navigation_pages = [
+            "Approvals",
+            "Orders Management",
+        ]
+
+    elif user_role == "shipping_agent":
+
+        navigation_pages = [
+            "Shipping Management",
+        ]
 
     elif user_role == "finance_agent":
-        navigation_pages = ["Approvals", "Returns Review"]
+
+        navigation_pages = [
+            "Approvals",
+            "Returns Review",
+            "Refund Management",
+        ]
+
+    elif user_role == "admin":
+
+        navigation_pages = [
+            "Approvals",
+            "Orders Management",
+            "Shipping Management",
+            "Returns Review",
+            "Refund Management",
+            "User Management",
+            "Audit Logs",
+        ]
 
     else:
+
         st.error("Your account role is not supported.")
         st.stop()
 
@@ -472,6 +686,7 @@ with st.sidebar:
     st.divider()
 
     # Customer conversations only
+
     if is_customer:
 
         st.subheader("Conversations")
@@ -539,7 +754,6 @@ with st.sidebar:
     st.divider()
 
     st.caption("Powered by LangGraph, LangChain and Ollama")
-
 
 
 # ==========================================
@@ -756,6 +970,580 @@ if selected_page == "Returns Review":
 
     st.stop()
 
+
+
+
+# ==========================================
+# ORDERS MANAGEMENT PAGE
+# ==========================================
+
+if selected_page == "Orders Management":
+
+    st.title("Orders Management")
+
+    order_transitions = {
+        "pending": ["confirmed", "cancelled"],
+        "confirmed": ["processing", "cancelled"],
+        "processing": ["shipped", "cancelled"],
+        "shipped": ["delivered"],
+        "delivered": [],
+        "cancelled": [],
+    }
+
+    try:
+
+        orders = fetch_staff_orders()
+
+        if not orders:
+
+            st.info("There are no orders.")
+
+        else:
+
+            st.write(f"Total Orders: {len(orders)}")
+
+            for order in orders:
+
+                order_id = order["order_id"]
+                current_status = order["status"].strip().lower()
+
+                with st.container(border=True):
+
+                    st.subheader(f"Order #{order_id}")
+
+                    st.write(
+                        f"**Customer:** {order.get('customer_name', 'Unknown')}"
+                    )
+
+                    st.write(
+                        f"**Customer Email:** {order.get('customer_email', 'Unknown')}"
+                    )
+
+                    st.write(
+                        f"**Order Date:** {order.get('order_date', 'Unknown')}"
+                    )
+
+                    st.write(
+                        f"**Total Amount:** {order.get('total_amount', 0)}"
+                    )
+
+                    st.write(
+                        f"**Current Status:** {current_status}"
+                    )
+
+                    st.write("**Order Items:**")
+
+                    if order.get("items"):
+                        st.table(order["items"])
+                    else:
+                        st.info("No items found.")
+
+                    allowed_statuses = order_transitions.get(
+                        current_status
+                    )
+
+                    if allowed_statuses is None:
+
+                        st.warning(
+                            f"Unknown order status: {current_status}"
+                        )
+
+                    elif not allowed_statuses:
+
+                        st.info(
+                            "This order cannot be updated further."
+                        )
+
+                    else:
+
+                        new_status = st.selectbox(
+                            "Update Order Status",
+                            allowed_statuses,
+                            key=f"order_status_{order_id}",
+                        )
+
+                        if st.button(
+                            "Update Status",
+                            key=f"update_order_{order_id}",
+                            use_container_width=True,
+                            type="primary",
+                        ):
+
+                            try:
+
+                                update_staff_order_status(
+                                    order_id,
+                                    new_status,
+                                )
+
+                                st.success(
+                                    f"Order #{order_id} updated to {new_status}."
+                                )
+
+                                st.rerun()
+
+                            except requests.RequestException as error:
+
+                                st.error(
+                                    f"Order update failed: {error}"
+                                )
+
+    except requests.RequestException as error:
+
+        st.error(f"Could not load orders: {error}")
+
+    st.stop()
+
+
+
+# ==========================================
+# SHIPPING MANAGEMENT PAGE
+# ==========================================
+
+if selected_page == "Shipping Management":
+
+    st.title("Shipping Management")
+
+    shipment_transitions = {
+        "preparing": ["shipped", "cancelled"],
+        "pending": ["shipped", "cancelled"],
+        "shipped": ["in_transit", "delayed", "delivered"],
+        "in_transit": ["delayed", "delivered"],
+        "delayed": ["in_transit", "delivered"],
+        "delivered": [],
+        "cancelled": [],
+    }
+
+    try:
+
+        shipments = fetch_staff_shipments()
+
+        if not shipments:
+
+            st.info("There are no shipments.")
+
+        else:
+
+            st.write(f"Total Shipments: {len(shipments)}")
+
+            for shipment in shipments:
+
+                shipment_id = shipment["shipment_id"]
+                current_status = shipment["status"].strip().lower()
+
+                with st.container(border=True):
+
+                    st.subheader(f"Shipment #{shipment_id}")
+
+                    st.write(f"**Order ID:** {shipment['order_id']}")
+                    st.write(f"**Customer:** {shipment.get('customer_name', 'Unknown')}")
+                    st.write(f"**Tracking Number:** {shipment['tracking_number']}")
+                    st.write(f"**Carrier:** {shipment['carrier']}")
+                    st.write(f"**Estimated Delivery:** {shipment.get('estimated_delivery', 'Unknown')}")
+                    st.write(f"**Current Status:** {current_status}")
+
+                    allowed_statuses = shipment_transitions.get(current_status)
+
+                    if allowed_statuses is None:
+
+                        st.warning(f"Unknown shipment status: {current_status}")
+
+                    elif not allowed_statuses:
+
+                        st.info("This shipment cannot be updated further.")
+
+                    else:
+
+                        new_status = st.selectbox(
+                            "Update Shipment Status",
+                            allowed_statuses,
+                            key=f"shipment_status_{shipment_id}",
+                        )
+
+                        if st.button(
+                            "Update Status",
+                            key=f"update_shipment_{shipment_id}",
+                            use_container_width=True,
+                            type="primary",
+                        ):
+
+                            try:
+
+                                update_staff_shipment_status(
+                                    shipment_id,
+                                    new_status,
+                                )
+
+                                st.success(
+                                    f"Shipment #{shipment_id} updated to {new_status}."
+                                )
+
+                                st.rerun()
+
+                            except requests.RequestException as error:
+
+                                st.error(f"Shipment update failed: {error}")
+
+    except requests.RequestException as error:
+
+        st.error(f"Could not load shipments: {error}")
+
+    st.stop()
+
+
+
+# ==========================================
+# REFUND MANAGEMENT PAGE
+# ==========================================
+
+if selected_page == "Refund Management":
+
+    st.title("Refund Management")
+
+    refund_transitions = {
+        "not_requested": ["pending"],
+        "pending": ["processing", "rejected"],
+        "processing": ["completed", "failed"],
+        "failed": ["processing"],
+        "rejected": [],
+        "completed": [],
+    }
+
+    try:
+
+        refunds = fetch_staff_refunds()
+
+        if not refunds:
+
+            st.info("There are no refunds.")
+
+        else:
+
+            st.write(f"Total Refunds: {len(refunds)}")
+
+            for refund in refunds:
+
+                return_id = refund["return_id"]
+                current_status = refund["refund_status"].strip().lower()
+
+                with st.container(border=True):
+
+                    st.subheader(f"Refund for Return #{return_id}")
+
+                    st.write(f"**Order ID:** {refund['order_id']}")
+                    st.write(f"**Customer:** {refund.get('customer_name', 'Unknown')}")
+                    st.write(f"**Return Reason:** {refund['reason']}")
+                    st.write(f"**Return Status:** {refund['return_status']}")
+                    st.write(f"**Refund Status:** {current_status}")
+                    st.write(f"**Created At:** {refund['created_at']}")
+
+                    allowed_statuses = refund_transitions.get(current_status)
+
+                    if allowed_statuses is None:
+
+                        st.warning(f"Unknown refund status: {current_status}")
+
+                    elif not allowed_statuses:
+
+                        st.info("This refund cannot be updated further.")
+
+                    else:
+
+                        new_status = st.selectbox(
+                            "Update Refund Status",
+                            allowed_statuses,
+                            key=f"refund_status_{return_id}",
+                        )
+
+                        if st.button(
+                            "Update Refund Status",
+                            key=f"update_refund_{return_id}",
+                            use_container_width=True,
+                            type="primary",
+                        ):
+
+                            try:
+
+                                update_staff_refund_status(
+                                    return_id,
+                                    new_status,
+                                )
+
+                                st.success(
+                                    f"Refund #{return_id} updated to {new_status}."
+                                )
+
+                                st.rerun()
+
+                            except requests.RequestException as error:
+
+                                st.error(f"Refund update failed: {error}")
+
+    except requests.RequestException as error:
+
+        st.error(f"Could not load refunds: {error}")
+
+    st.stop()
+
+
+
+# ==========================================
+# USER MANAGEMENT PAGE
+# ==========================================
+
+if selected_page == "User Management":
+
+    st.title("User Management")
+
+    staff_roles = [
+        "support_agent",
+        "shipping_agent",
+        "finance_agent",
+        "admin",
+    ]
+
+    # ==========================================
+    # CREATE STAFF USER
+    # ==========================================
+
+    st.subheader("Create New Staff Account")
+
+    with st.form("create_staff_user_form"):
+
+        email = st.text_input("Email")
+
+        password = st.text_input(
+            "Password",
+            type="password",
+        )
+
+        role = st.selectbox(
+            "Staff Role",
+            staff_roles,
+        )
+
+        create_submitted = st.form_submit_button(
+            "Create Staff Account",
+            use_container_width=True,
+            type="primary",
+        )
+
+        if create_submitted:
+
+            if not email.strip() or not password:
+
+                st.error("Email and password are required.")
+
+            else:
+
+                try:
+
+                    create_staff_user(
+                        email.strip(),
+                        password,
+                        role,
+                    )
+
+                    st.success("Staff account created successfully.")
+
+                    st.rerun()
+
+                except requests.RequestException as error:
+
+                    st.error(f"Could not create staff account: {error}")
+
+    st.divider()
+
+    # ==========================================
+    # STAFF USERS LIST
+    # ==========================================
+
+    st.subheader("All Users")
+
+    try:
+
+        users = fetch_users()
+
+        if not users:
+
+            st.info("There are no users.")
+
+        else:
+
+            st.write(f"Total Users: {len(users)}")
+
+            current_user_id = st.session_state.current_user["id"]
+
+            for user in users:
+
+                user_id = user["id"]
+                user_role = user["role"]
+                user_email = user["email"]
+                is_active = user["is_active"]
+
+                is_current_user = user_id == current_user_id
+
+                with st.container(border=True):
+
+                    st.subheader(user_email)
+
+                    st.write(f"**User ID:** {user_id}")
+                    st.write(f"**Current Role:** {user_role}")
+
+                    st.write(
+                        f"**Account Status:** "
+                        f"{'Active' if is_active else 'Inactive'}"
+                    )
+
+                    if is_current_user:
+
+                        st.info("This is your current account. You cannot modify it here.")
+
+                    else:
+
+                        with st.form(f"update_user_form_{user_id}"):
+
+                            selected_role = st.selectbox(
+                                "Update Role",
+                                staff_roles,
+                                index=staff_roles.index(user_role)
+                                if user_role in staff_roles else 0,
+                                key=f"user_role_{user_id}",
+                            )
+
+                            selected_active = st.checkbox(
+                                "Account Active",
+                                value=is_active,
+                                key=f"user_active_{user_id}",
+                            )
+
+                            update_submitted = st.form_submit_button(
+                                "Save Changes",
+                                use_container_width=True,
+                            )
+
+                            if update_submitted:
+
+                                if (
+                                    selected_role == user_role
+                                    and selected_active == is_active
+                                ):
+
+                                    st.warning("No changes were made.")
+
+                                else:
+
+                                    try:
+
+                                        update_user(
+                                            user_id,
+                                            role=selected_role,
+                                            is_active=selected_active,
+                                        )
+
+                                        st.success(
+                                            f"User {user_email} updated successfully."
+                                        )
+
+                                        st.rerun()
+
+                                    except requests.RequestException as error:
+
+                                        st.error(
+                                            f"Could not update user: {error}"
+                                        )
+
+    except requests.RequestException as error:
+
+        st.error(f"Could not load users: {error}")
+
+    st.stop()
+
+
+
+# ==========================================
+# AUDIT LOGS PAGE
+# ==========================================
+
+if selected_page == "Audit Logs":
+
+    st.title("Audit Logs")
+
+    st.caption("Track actions performed by staff members.")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+
+        limit = st.selectbox(
+            "Records per page",
+            [10, 25, 50, 100],
+            index=2,
+        )
+
+    with col2:
+
+        offset = st.number_input(
+            "Offset",
+            min_value=0,
+            value=0,
+            step=10,
+        )
+
+    if st.button("Refresh Audit Logs", use_container_width=True):
+
+        st.rerun()
+
+    try:
+
+        audit_logs = fetch_audit_logs(
+            limit=limit,
+            offset=offset,
+        )
+
+        if not audit_logs:
+
+            st.info("No audit logs found.")
+
+        else:
+
+            st.write(f"Showing {len(audit_logs)} audit records.")
+
+            for log in audit_logs:
+
+                with st.container(border=True):
+
+                    st.subheader(
+                        f"{log['action']} - {log['entity_type']} #{log['entity_id']}"
+                    )
+
+                    col1, col2 = st.columns(2)
+
+                    with col1:
+
+                        st.write(f"**Actor:** {log.get('actor_email', 'Unknown')}")
+                        st.write(f"**Role:** {log.get('actor_role', 'Unknown')}")
+                        st.write(f"**Action:** {log['action']}")
+
+                    with col2:
+
+                        st.write(f"**Entity:** {log['entity_type']}")
+                        st.write(f"**Entity ID:** {log.get('entity_id') or 'N/A'}")
+                        st.write(f"**Date:** {log.get('created_at', 'Unknown')}")
+
+                    with st.expander("View Changes"):
+
+                        st.write("**Old Value:**")
+                        st.json(log.get("old_value"))
+
+                        st.write("**New Value:**")
+                        st.json(log.get("new_value"))
+
+    except requests.RequestException as error:
+
+        st.error(f"Could not load audit logs: {error}")
+
+    st.stop()
 
 
 # ==========================================

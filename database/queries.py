@@ -97,6 +97,47 @@ def get_customer_orders(customer_id: int):
         return result
 
 
+def get_all_orders():
+
+    with SessionLocal() as db:
+
+        statement = (
+            select(Order)
+            .options(
+                selectinload(Order.customer),
+                selectinload(Order.items),
+            )
+            .order_by(Order.id.desc())
+        )
+
+        orders = db.scalars(statement).all()
+
+        return [
+            {
+                "order_id": order.id,
+                "customer_id": order.customer_id,
+                "customer_name": order.customer.name,
+                "customer_email": order.customer.email,
+                "order_date": (
+                    order.order_date.isoformat()
+                    if order.order_date else None
+                ),
+                "status": order.status,
+                "total_amount": float(order.total_amount),
+
+                "items": [
+                    {
+                        "id": item.id,
+                        "product_name": item.product_name,
+                        "quantity": item.quantity,
+                        "unit_price": float(item.unit_price),
+                    }
+                    for item in order.items
+                ],
+            }
+            for order in orders
+        ]
+
 def get_order_details(order_id: int, customer_id: int):
     with SessionLocal() as db:
         statement = (
@@ -267,6 +308,39 @@ def get_shipment_by_tracking_number(
             ),
         }
 
+
+def get_all_shipments():
+
+    with SessionLocal() as db:
+
+        statement = (
+            select(Shipment)
+            .options(
+                selectinload(Shipment.order)
+                .selectinload(Order.customer)
+            )
+            .order_by(Shipment.id.desc())
+        )
+
+        shipments = db.scalars(statement).all()
+
+        return [
+            {
+                "shipment_id": shipment.id,
+                "order_id": shipment.order_id,
+                "customer_name": shipment.order.customer.name,
+                "tracking_number": shipment.tracking_number,
+                "carrier": shipment.carrier,
+                "status": shipment.status,
+                "estimated_delivery": (
+                    shipment.estimated_delivery.isoformat()
+                    if shipment.estimated_delivery else None
+                ),
+            }
+            for shipment in shipments
+        ]
+
+
 # ==========================================
 # 5. RETURNS QUERIES
 # ==========================================
@@ -382,6 +456,47 @@ def get_all_returns():
                 ),
             }
             for returned in returns
+        ]
+
+
+def get_all_refunds():
+
+    with SessionLocal() as db:
+
+        statement = (
+            select(Return)
+            .join(Order, Order.id == Return.order_id)
+            .options(
+                selectinload(Return.order)
+                .selectinload(Order.customer)
+            )
+            .where(
+                Return.status.in_([
+                    "approved",
+                    "received",
+                    "completed",
+                ]),
+                Return.refund_status != "not_requested",
+            )
+            .order_by(Return.created_at.desc())
+        )
+
+        refunds = db.scalars(statement).all()
+
+        return [
+            {
+                "return_id": returned.id,
+                "order_id": returned.order_id,
+                "customer_name": returned.order.customer.name,
+                "reason": returned.reason,
+                "return_status": returned.status,
+                "refund_status": returned.refund_status,
+                "created_at": (
+                    returned.created_at.isoformat()
+                    if returned.created_at else None
+                ),
+            }
+            for returned in refunds
         ]
 
 # ==========================================

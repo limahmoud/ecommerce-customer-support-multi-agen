@@ -32,6 +32,7 @@ ORDER_TRANSITIONS = {
 }
 
 SHIPMENT_TRANSITIONS = {
+    "preparing": ["shipped", "cancelled"],
     "pending": ["shipped", "cancelled"],
     "shipped": ["in_transit", "delayed", "delivered"],
     "in_transit": ["delayed", "delivered"],
@@ -207,7 +208,7 @@ def update_order_status(
 
         # Audit Admin changes in the same transaction.
         if (
-            actor_role == "admin"
+            actor_role in {"admin", "support_agent"}
             and actor_user_id is not None
             and actor_email
         ):
@@ -299,7 +300,7 @@ def update_shipment_status(
 
         # Audit Admin changes in the same transaction.
         if (
-            actor_role == "admin"
+            actor_role in {"admin", "shipping_agent"}
             and actor_user_id is not None
             and actor_email
         ):
@@ -383,11 +384,7 @@ def create_return(
         db.flush()
 
         # Audit Admin return creation in the same transaction.
-        if (
-            actor_role == "admin"
-            and actor_user_id is not None
-            and actor_email
-        ):
+        if actor_user_id is not None and actor_email:
             db.add(
                 AuditLog(
                     actor_user_id=actor_user_id,
@@ -498,8 +495,7 @@ def update_return_status(
 
         # Audit Admin changes in the same transaction.
         if (
-            actor_role == "admin"
-            and actor_user_id is not None
+            actor_user_id is not None
             and actor_email
         ):
             db.add(
@@ -708,7 +704,7 @@ def update_refund_status(
 
         # Audit Admin changes in the same transaction.
         if (
-            actor_role == "admin"
+            actor_role in {"admin", "finance_agent"}
             and actor_user_id is not None
             and actor_email
         ):

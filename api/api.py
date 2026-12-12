@@ -23,6 +23,9 @@ from database.operations import (
     update_conversation_last_opened,
     update_conversation_last_message,
     update_return_status,
+    update_order_status,
+    update_shipment_status,
+    update_refund_status,
 )
 
 from api.auth import router as auth_router
@@ -33,6 +36,9 @@ from database.queries import (
     get_order_details,
     get_customer_returns,
     get_all_returns,
+    get_all_orders,
+    get_all_shipments,
+    get_all_refunds,
 )
 from database.models import User, Conversation, AuditLog
 from security.dependencies import get_current_user, require_roles
@@ -113,7 +119,8 @@ class ApprovalRequest(BaseModel):
 class ReturnStatusRequest(BaseModel):
     new_status: str = Field(min_length=1)
 
-
+class RefundStatusRequest(BaseModel):
+    new_refund_status: str = Field(min_length=1)
 
 # ==========================================
 # HELPERS
@@ -415,6 +422,9 @@ def chat(
           {
               "messages": [HumanMessage(content=question)],
               "customer_id": customer_id,
+              "actor_user_id": current_user.id,
+              "actor_role": current_user.role,
+              "actor_email": current_user.email,
           },
           config=get_conversation_config(conversation_id),
       )
@@ -786,4 +796,173 @@ def review_return_status(
         raise HTTPException(
             status_code=500,
             detail="Failed to update return status.",
+        )
+
+
+
+# ==========================================
+# STAFF ORDERS MANAGEMENT
+# ==========================================
+
+@app.get("/staff/orders")
+def list_all_orders(
+    current_user: User = Depends(
+        require_roles("support_agent", "admin")
+    ),
+):
+    try:
+        orders = get_all_orders()
+
+        return {
+            "orders": orders,
+            "total": len(orders),
+        }
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve orders.",
+        )
+
+
+@app.patch("/staff/orders/{order_id}/status")
+def staff_update_order_status(
+    order_id: int,
+    request: ReturnStatusRequest,
+    current_user: User = Depends(
+        require_roles("support_agent", "admin")
+    ),
+):
+    try:
+        return update_order_status(
+            order_id=order_id,
+            new_status=request.new_status,
+            actor_role=current_user.role,
+            actor_user_id=current_user.id,
+            actor_email=current_user.email,
+        )
+
+    except PermissionError as error:
+        raise HTTPException(status_code=403, detail=str(error))
+
+    except ValueError as error:
+        status_code = 404 if "was not found" in str(error) else 400
+        raise HTTPException(status_code=status_code, detail=str(error))
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to update order status.",
+        )
+
+
+# ==========================================
+# STAFF SHIPPING MANAGEMENT
+# ==========================================
+
+@app.get("/staff/shipments")
+def list_all_shipments(
+    current_user: User = Depends(
+        require_roles("shipping_agent", "admin")
+    ),
+):
+    try:
+        shipments = get_all_shipments()
+
+        return {
+            "shipments": shipments,
+            "total": len(shipments),
+        }
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve shipments.",
+        )
+
+
+@app.patch("/staff/shipments/{shipment_id}/status")
+def staff_update_shipment_status(
+    shipment_id: int,
+    request: ReturnStatusRequest,
+    current_user: User = Depends(
+        require_roles("shipping_agent", "admin")
+    ),
+):
+    try:
+        return update_shipment_status(
+            shipment_id=shipment_id,
+            new_status=request.new_status,
+            actor_role=current_user.role,
+            actor_user_id=current_user.id,
+            actor_email=current_user.email,
+        )
+
+    except PermissionError as error:
+        raise HTTPException(status_code=403, detail=str(error))
+
+    except ValueError as error:
+        status_code = 404 if "was not found" in str(error) else 400
+        raise HTTPException(status_code=status_code, detail=str(error))
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to update shipment status.",
+        )
+
+
+# ==========================================
+# STAFF REFUND MANAGEMENT
+# ==========================================
+
+@app.get("/staff/refunds")
+def list_all_refunds(
+    current_user: User = Depends(
+        require_roles("finance_agent", "admin")
+    ),
+):
+    try:
+        refunds = get_all_refunds()
+
+        return {
+            "refunds": refunds,
+            "total": len(refunds),
+        }
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve refunds.",
+        )
+
+
+@app.patch("/staff/refunds/{return_id}/status")
+def staff_update_refund_status(
+    return_id: int,
+    request: RefundStatusRequest,
+    current_user: User = Depends(
+        require_roles("finance_agent", "admin")
+    ),
+):
+    try:
+        return update_refund_status(
+            return_id=return_id,
+            new_refund_status=request.new_refund_status,
+            actor_role=current_user.role,
+            actor_user_id=current_user.id,
+            actor_email=current_user.email,
+        )
+
+    except PermissionError as error:
+        raise HTTPException(status_code=403, detail=str(error))
+
+    except ValueError as error:
+        status_code = 404 if "was not found" in str(error) else 400
+        raise HTTPException(status_code=status_code, detail=str(error))
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to update refund status.",
         )

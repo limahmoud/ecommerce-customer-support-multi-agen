@@ -1,3 +1,4 @@
+
 from agents.error_handling import invoke_llm_safely, TOOL_ERROR_MESSAGE
 
 import os
@@ -79,8 +80,8 @@ def ask_customer_agent(
     messages = prepare_agent_messages(state, question)
 
     result = customer_agent.invoke({
-    "messages": messages,
-    "customer_id": state["customer_id"],
+        "messages": messages,
+        "customer_id": state["customer_id"],
     })
 
     return str(result["messages"][-1].content)
@@ -96,8 +97,8 @@ def ask_order_agent(
     messages = prepare_agent_messages(state, question)
 
     result = order_agent.invoke({
-    "messages": messages,
-    "customer_id": state["customer_id"],
+        "messages": messages,
+        "customer_id": state["customer_id"],
     })
 
     return str(result["messages"][-1].content)
@@ -113,22 +114,25 @@ def ask_shipping_agent(
     messages = prepare_agent_messages(state, question)
 
     result = shipping_agent.invoke({
-    "messages": messages,
-    "customer_id": state["customer_id"],
+        "messages": messages,
+        "customer_id": state["customer_id"],
     })
 
     return str(result["messages"][-1].content)
 
 
 @tool
-def ask_returns_agent(question: str,state: Annotated[SupportState, InjectedState],) -> str:
+def ask_returns_agent(
+    question: str,
+    state: Annotated[SupportState, InjectedState],
+) -> str:
     """Use for product returns, return IDs, return status, and return information."""
 
     messages = prepare_agent_messages(state, question)
 
     result = returns_agent.invoke({
-    "messages": messages,
-    "customer_id": state["customer_id"],
+        "messages": messages,
+        "customer_id": state["customer_id"],
     })
 
     return str(result["messages"][-1].content)
@@ -144,9 +148,12 @@ def request_sensitive_action(
     return_id: int | None = None,
 ) -> str:
     """
-    Request human approval before executing a sensitive action.
+    Request human approval before executing sensitive actions.
 
-    Customer ID is injected from the authenticated graph state.
+    Customer return requests are created directly with pending status.
+    Cancellation and refund actions still require human approval.
+
+    Customer ID and actor identity come from the authenticated graph state.
     """
 
     customer_id = state["customer_id"]
@@ -162,17 +169,41 @@ def request_sensitive_action(
         if return_id is None or order_id is not None:
             return "Invalid IDs: refund requires return_id only."
 
-    # 2. Submit refund request before asking for human approval.
+    # 2. Create customer return requests directly.
+    # Return review happens later in the Returns Review page.
+    if action == "create_return":
+
+        try:
+            result = create_return(
+                order_id=order_id,
+                reason=reason,
+                actor_role=state["actor_role"],
+                customer_id=customer_id,
+                actor_user_id=state.get("actor_user_id"),
+                actor_email=state.get("actor_email"),
+            )
+
+            return (
+                "Return request created successfully. "
+                f"Result: {result}"
+            )
+
+        except (ValueError, PermissionError) as error:
+            return f"Return request could not be created: {error}"
+
+    # 3. Submit refund request before asking for human approval.
     if action == "refund":
+
         try:
             request_refund(
                 return_id=return_id,
                 customer_id=customer_id,
             )
+
         except (ValueError, PermissionError) as error:
             return f"Refund request could not be submitted: {error}"
 
-    # 3. Request human approval.
+    # 4. Request human approval.
     approval_data = {
         "action": action,
         "order_id": order_id,
@@ -223,17 +254,6 @@ def request_sensitive_action(
                 actor_email=actor_email,
             )
 
-        elif action == "create_return":
-
-            result = create_return(
-                order_id=order_id,
-                reason=reason,
-                actor_role=actor_role,
-                customer_id=customer_id,
-                actor_user_id=actor_user_id,
-                actor_email=actor_email,
-            )
-
         elif action == "refund":
 
             result = update_refund_status(
@@ -273,7 +293,7 @@ supervisor_tools = [
     ask_order_agent,
     ask_shipping_agent,
     ask_returns_agent,
-     request_sensitive_action,
+    request_sensitive_action,
 ]
 
 
@@ -342,7 +362,7 @@ supervisor_system_message = SystemMessage(
 MANDATORY TOOL FOR SENSITIVE ACTIONS:
 
 You MUST call request_sensitive_action whenever
-the customer requests:
+the customer explicitly requests:
 
 - Canceling an order.
 - Creating a product return.
@@ -353,9 +373,26 @@ Use:
 - create_return for a new return.
 - refund for refund requests.
 
-Never claim that an action was approved or completed
-without receiving the corresponding approval.
+RETURN WORKFLOW:
 
+- When a customer explicitly requests a new return,
+  use request_sensitive_action with action="create_return".
+- A customer return request is created directly with pending status.
+- Do NOT request human approval before creating a return.
+- The finance_agent or admin reviews the pending return
+  later through the Returns Review page.
+- Questions about return eligibility, return status,
+  or return details are inquiries, not new return requests.
+- For return inquiries, use ask_returns_agent.
+- Never create a new return when the customer is only
+  asking about an existing return or return eligibility.
+
+APPROVAL WORKFLOW:
+
+- Order cancellation still requires human approval.
+- Refund requests still require human approval.
+- Never claim that cancellation or refund was approved
+  without receiving the corresponding approval.
 
 SPECIALIST ROUTING RULES:
 
@@ -396,6 +433,27 @@ def detect_sensitive_action(state: SupportState):
 
     question = str(messages[-1].content).strip()
 
+    # Eligibility and status questions are inquiries,
+    # not requests to create a new return.
+    return_inquiry_patterns = [
+        r"\bam i eligible\b",
+        r"\bam i allowed\b",
+        r"\bcan i return\b",
+        r"\bcould i return\b",
+        r"\bmay i return\b",
+        r"\bis it possible to return\b",
+        r"\bwhat is the return policy\b",
+        r"\breturn eligibility\b",
+        r"\breturn status\b",
+        r"\bstatus of my return\b",
+    ]
+
+    if any(
+        re.search(pattern, question, re.IGNORECASE)
+        for pattern in return_inquiry_patterns
+    ):
+        return None
+
     # Detect explicit action intent, not ordinary status inquiries.
     patterns = {
         "refund": [
@@ -415,7 +473,6 @@ def detect_sensitive_action(state: SupportState):
             r"\b(?:create|open|start|submit|request|initiate)\s+(?:a\s+)?(?:product\s+)?return\b",
             r"\b(?:i want|i need|i'd like)\s+to return\b",
             r"\b(?:please|can you|could you)\s+return\b",
-            r"\breturn\s+(?:my\s+)?order\s*#?\s*\d+\b",
             r"\bsend\s+(?:this|that|the|my)?\s*(?:product|item|order)\s+back\b",
         ],
     }
