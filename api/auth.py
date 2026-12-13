@@ -1,5 +1,5 @@
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
@@ -227,15 +227,44 @@ class AdminUserUpdateRequest(BaseModel):
 # LIST USERS
 # =====================================
 
+
 @router.get(
     "/users",
     response_model=list[UserResponse],
 )
 def list_users(
+    role: str | None = Query(default=None),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("admin")),
 ):
-    return db.query(User).order_by(User.id).all()
+
+    query = db.query(User)
+
+    if role is not None:
+
+        role = role.strip().lower()
+
+        if role == "staff":
+
+            query = query.filter(
+                User.role.in_(ADMIN_MANAGED_ROLES)
+            )
+
+        elif role in ADMIN_MANAGED_ROLES or role == "customer":
+
+            query = query.filter(
+                User.role == role
+            )
+
+        else:
+
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid role filter.",
+            )
+
+    return query.order_by(User.id).all()
+
 
 
 # =====================================

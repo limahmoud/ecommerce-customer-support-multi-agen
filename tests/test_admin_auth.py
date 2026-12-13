@@ -64,6 +64,42 @@ def test_admin_can_list_users(admin_context):
     assert any(user["id"] == admin.id for user in users)
 
 
+
+def test_admin_can_filter_staff_users(admin_context):
+    client, db, admin = admin_context
+
+    response = client.get("/auth/users?role=staff")
+
+    assert response.status_code == 200
+
+    users = response.json()
+
+    assert len(users) > 0
+
+    assert all(
+        user["role"] in {
+            "admin",
+            "support_agent",
+            "finance_agent",
+            "shipping_agent",
+        }
+        for user in users
+    )
+
+    assert any(user["id"] == admin.id for user in users)
+
+
+
+def test_admin_cannot_filter_users_with_invalid_role(admin_context):
+    client, db, admin = admin_context
+
+    response = client.get("/auth/users?role=invalid")
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid role filter."
+
+
+
 def test_admin_can_create_staff_user(admin_context):
     client, db, admin = admin_context
 

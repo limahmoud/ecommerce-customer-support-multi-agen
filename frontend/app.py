@@ -388,10 +388,16 @@ def update_staff_refund_status(return_id, new_refund_status):
 # USER MANAGEMENT
 # ==========================================
 
-def fetch_users():
+def fetch_users(role=None):
+
+    params = {}
+
+    if role is not None:
+        params["role"] = role
 
     response = requests.get(
         USERS_ENDPOINT,
+        params=params,
         headers=get_auth_headers(),
         timeout=10,
     )
@@ -760,6 +766,7 @@ with st.sidebar:
 # APPROVALS PAGE
 # ==========================================
 
+
 if selected_page == "Approvals":
 
     st.title("Pending Approvals")
@@ -767,6 +774,22 @@ if selected_page == "Approvals":
     try:
 
         approvals = fetch_approvals()
+
+        user_role = st.session_state.current_user["role"]
+
+        if user_role == "support_agent":
+
+            approvals = [
+                approval for approval in approvals
+                if approval.get("action") == "cancel_order"
+            ]
+
+        elif user_role == "finance_agent":
+
+            approvals = [
+                approval for approval in approvals
+                if approval.get("action") == "refund"
+            ]
 
         if not approvals:
 
@@ -782,7 +805,7 @@ if selected_page == "Approvals":
 
                 with st.container(border=True):
 
-                    st.subheader( "Approval Request")
+                    st.subheader("Approval Request")
 
                     st.write(
                         f"**Customer ID:** {approval.get('customer_id')}"
@@ -827,9 +850,7 @@ if selected_page == "Approvals":
 
                             except requests.RequestException as error:
 
-                                st.error(
-                                    f"Approval failed: {error}"
-                                )
+                                st.error(f"Approval failed: {error}")
 
                     with col2:
 
@@ -851,15 +872,14 @@ if selected_page == "Approvals":
 
                             except requests.RequestException as error:
 
-                                st.error(
-                                    f"Rejection failed: {error}"
-                                )
+                                st.error(f"Rejection failed: {error}")
 
     except requests.RequestException as error:
 
         st.error(f"Could not load pending approvals: {error}")
 
     st.stop()
+
 
 
 
@@ -1358,11 +1378,11 @@ if selected_page == "User Management":
     # STAFF USERS LIST
     # ==========================================
 
-    st.subheader("All Users")
+    st.subheader("Staff Members")
 
     try:
 
-        users = fetch_users()
+        users = fetch_users(role="staff")
 
         if not users:
 
