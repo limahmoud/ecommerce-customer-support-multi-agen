@@ -1,7 +1,8 @@
 import os
 
 from dotenv import load_dotenv
-
+from langchain_groq import ChatGroq
+from langchain_ollama import ChatOllama
 load_dotenv()
 
 
@@ -25,7 +26,7 @@ def create_chat_model():
                 "GROQ_API_KEY is missing from .env"
             )
 
-        from langchain_groq import ChatGroq
+        
 
         model = os.getenv(
             "LLM_MODEL",
@@ -39,7 +40,7 @@ def create_chat_model():
         )
 
     if provider == "ollama":
-        from langchain_ollama import ChatOllama
+        
 
         model = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
         base_url = os.getenv(

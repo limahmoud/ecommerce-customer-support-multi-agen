@@ -1481,38 +1481,44 @@ if selected_page == "User Management":
 
 
 
-# ==========================================
-# AUDIT LOGS PAGE
-# ==========================================
 
 if selected_page == "Audit Logs":
 
-    st.title("Audit Logs")
+    st.title("📋 Audit Logs")
+    st.caption("Monitor and review all staff activities.")
 
-    st.caption("Track actions performed by staff members.")
+    # =====================================
+    # PAGINATION SETTINGS
+    # =====================================
 
-    col1, col2 = st.columns(2)
+    col1, col2, col3 = st.columns([1, 1, 2])
 
     with col1:
-
         limit = st.selectbox(
             "Records per page",
             [10, 25, 50, 100],
             index=2,
+            key="audit_limit",
         )
 
     with col2:
-
         offset = st.number_input(
             "Offset",
             min_value=0,
             value=0,
             step=10,
+            key="audit_offset",
         )
 
-    if st.button("Refresh Audit Logs", use_container_width=True):
+    with col3:
+        st.write("")
+        if st.button(
+            "🔄 Refresh Logs",
+            use_container_width=True,
+        ):
+            st.rerun()
 
-        st.rerun()
+    st.divider()
 
     try:
 
@@ -1527,43 +1533,219 @@ if selected_page == "Audit Logs":
 
         else:
 
-            st.write(f"Showing {len(audit_logs)} audit records.")
+            # =====================================
+            # SUMMARY
+            # =====================================
+
+            total_records = len(audit_logs)
+
+            unique_actors = len({
+                log.get("actor_email")
+                for log in audit_logs
+                if log.get("actor_email")
+            })
+
+            unique_actions = len({
+                log.get("action")
+                for log in audit_logs
+                if log.get("action")
+            })
+
+            col1, col2, col3 = st.columns(3)
+
+            col1.metric("Records Loaded", total_records)
+            col2.metric("Staff Members", unique_actors)
+            col3.metric("Action Types", unique_actions)
+
+            st.divider()
+
+            # =====================================
+            # SEARCH AND FILTERS
+            # =====================================
+
+            st.subheader("Search & Filters")
+
+            search_col, role_col, action_col = st.columns(3)
+
+            with search_col:
+                search_query = st.text_input(
+                    "Search",
+                    placeholder="Email, action, entity ID...",
+                    key="audit_search",
+                ).strip().lower()
+
+            roles = sorted({
+                log.get("actor_role")
+                for log in audit_logs
+                if log.get("actor_role")
+            })
+
+            actions = sorted({
+                log.get("action")
+                for log in audit_logs
+                if log.get("action")
+            })
+
+            with role_col:
+                selected_role = st.selectbox(
+                    "Staff Role",
+                    ["All"] + roles,
+                    key="audit_role_filter",
+                )
+
+            with action_col:
+                selected_action = st.selectbox(
+                    "Action",
+                    ["All"] + actions,
+                    key="audit_action_filter",
+                )
+
+            # Apply filters to loaded records
+
+            filtered_logs = []
 
             for log in audit_logs:
 
+                searchable_text = " ".join([
+                    str(log.get("actor_email") or ""),
+                    str(log.get("target_email") or ""),
+                    str(log.get("action") or ""),
+                    str(log.get("entity_type") or ""),
+                    str(log.get("entity_id") or ""),
+                ]).lower()
+
+                if search_query and search_query not in searchable_text:
+                    continue
+
+                if (
+                    selected_role != "All"
+                    and log.get("actor_role") != selected_role
+                ):
+                    continue
+
+                if (
+                    selected_action != "All"
+                    and log.get("action") != selected_action
+                ):
+                    continue
+
+                filtered_logs.append(log)
+
+            st.caption(
+                f"Showing {len(filtered_logs)} of {total_records} loaded records."
+            )
+
+            st.divider()
+
+            # =====================================
+            # AUDIT RECORDS
+            # =====================================
+
+            if not filtered_logs:
+
+                st.info("No records match your search or filters.")
+
+            for log in filtered_logs:
+
+                action = log.get("action", "Unknown")
+                entity_type = log.get("entity_type", "Unknown")
+                entity_id = log.get("entity_id") or "N/A"
+
                 with st.container(border=True):
 
-                    st.subheader(
-                        f"{log['action']} - {log['entity_type']} #{log['entity_id']}"
+                    st.markdown(
+                        f"### {action.replace('_', ' ').title()}"
                     )
+
+                    st.caption(
+                        f"{entity_type.title()} #{entity_id}"
+                    )
+
+                    # Actor and target information
 
                     col1, col2 = st.columns(2)
 
                     with col1:
 
-                        st.write(f"**Actor:** {log.get('actor_email', 'Unknown')}")
-                        st.write(f"**Role:** {log.get('actor_role', 'Unknown')}")
-                        st.write(f"**Action:** {log['action']}")
+                        st.markdown("**👤 Actor**")
+                        st.write(
+                            log.get("actor_email", "Unknown")
+                        )
+
+                        st.caption(
+                            f"Role: {log.get('actor_role', 'Unknown')}"
+                        )
 
                     with col2:
 
-                        st.write(f"**Entity:** {log['entity_type']}")
-                        st.write(f"**Entity ID:** {log.get('entity_id') or 'N/A'}")
-                        st.write(f"**Date:** {log.get('created_at', 'Unknown')}")
+                        st.markdown("**🗂️ Affected Entity**")
 
-                    with st.expander("View Changes"):
+                        if log.get("target_email"):
 
-                        st.write("**Old Value:**")
-                        st.json(log.get("old_value"))
+                            st.write(log["target_email"])
 
-                        st.write("**New Value:**")
-                        st.json(log.get("new_value"))
+                        else:
+
+                            st.write(
+                                f"{entity_type.title()} #{entity_id}"
+                            )
+
+                        st.caption(
+                            f"Entity ID: {entity_id}"
+                        )
+
+                    st.caption(
+                        f"🕒 Date: {log.get('created_at', 'Unknown')}"
+                    )
+
+                    # Changes
+
+                    old_value = log.get("old_value")
+                    new_value = log.get("new_value")
+
+                    if old_value is not None or new_value is not None:
+
+                        
+                        
+                        with st.expander("View Changes"):
+
+                            st.markdown("### 🔄 Changes")
+
+                            old_col, new_col = st.columns(2)
+
+                            with old_col:
+
+                                st.markdown("**📥 Old Value**")
+
+                                if old_value:
+                                    for key, value in old_value.items():
+
+                                        st.write(f"**{key.replace('_', ' ').title()}**")
+                                        st.code(str(value))
+
+                                else:
+                                    st.caption("No previous values.")
+
+                            with new_col:
+
+                                st.markdown("**📤 New Value**")
+
+                                if new_value:
+                                    for key, value in new_value.items():
+
+                                        st.write(f"**{key.replace('_', ' ').title()}**")
+                                        st.code(str(value))
+
+                                else:
+                                    st.caption("No new values.")
+
 
     except requests.RequestException as error:
 
         st.error(f"Could not load audit logs: {error}")
 
     st.stop()
+
 
 
 # ==========================================

@@ -62,6 +62,7 @@ class AuditLogResponse(BaseModel):
     action: str
     entity_type: str
     entity_id: str | None
+    target_email: str | None = None
     old_value: dict | None
     new_value: dict | None
     created_at: datetime
@@ -492,4 +493,36 @@ def list_audit_logs(
         .all()
     )
 
-    return logs        
+    target_user_ids = {
+        int(log.entity_id)
+        for log in logs
+        if log.entity_type == "user"
+        and log.entity_id
+        and log.entity_id.isdigit()
+    }
+
+    users = (
+        db.query(User.id, User.email)
+        .filter(User.id.in_(target_user_ids))
+        .all()
+        if target_user_ids
+        else []
+    )
+
+    target_emails = {
+        str(user.id): user.email
+        for user in users
+    }
+
+    return [
+        AuditLogResponse.model_validate(log).model_copy(
+            update={
+                "target_email": (
+                    target_emails.get(log.entity_id)
+                    if log.entity_type == "user"
+                    else None
+                )
+            }
+        )
+        for log in logs
+    ]
